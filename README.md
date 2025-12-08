@@ -1,21 +1,21 @@
 # RL-Buffer
 
-[![PyTorch](https://img.shields.io/badge/PyTorch-%23EE4C2C.svg?style=for-the-badge&logo=PyTorch&logoColor=white)](https://pytorch.org/)
+[![NumPy](https://img.shields.io/badge/NumPy-%23013243.svg?style=for-the-badge&logo=numpy&logoColor=white)](https://numpy.org/)
 [![Python Version](https://img.shields.io/badge/Python-3.12%2B-blue?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 
 [English](README.md) | [中文](README_zh-cn.md) 
 
-**`rl-buffer`** is a high-performance, flexible, and feature-rich PyTorch buffer library designed for modern reinforcement learning algorithms. It provides core components optimized for both Off-Policy and On-Policy algorithms, integrated with a powerful statistics tracker to accelerate your RL research and development workflow.
+**`rl-buffer`** is a high-performance, flexible, and feature-rich NumPy buffer library designed for modern reinforcement learning algorithms. It provides core components optimized for both Off-Policy and On-Policy algorithms, integrated with a powerful statistics tracker to accelerate your RL research and development workflow.
 
 ## ✨ Core Features
 
--   **High-Performance**: All buffer operations are based on `torch.Tensor`, seamlessly supporting GPU acceleration and minimizing data transfer between CPU and GPU.
+-   **High-Performance**: All buffer operations are based on `np.ndarray`, leveraging NumPy's efficient array operations, suitable for CPU-based experience storage.
 -   **Two Core Buffers**:
     -   `ReplayBuffer`: A standard experience replay buffer designed for Off-Policy algorithms like DQN, SAC, and DDPG.
     -   `RolloutBuffer`: A rollout buffer designed for On-Policy algorithms like PPO and A2C, with built-in **GAE (Generalized Advantage Estimation)** computation.
 -   **High Flexibility**:
-    -   **Customizable Data Types**: Supports specifying `dtype` for observations (`obs`) and actions (`action`) (e.g., `torch.uint8` for image-based observations), effectively optimizing memory and VRAM usage.
+    -   **Customizable Data Types**: Supports specifying `dtype` for observations (`obs`) and actions (`action`) (e.g., `np.uint8` for image-based observations), effectively optimizing memory usage.
     -   **Parallel Environment Support**: Natively supports interaction with multiple parallel environments (`num_envs`).
 -   **Powerful Statistics & Diagnostics**:
     -   Built-in `StatsTracker` to easily track and log episodic rewards, lengths, custom metrics (like game scores), and termination reasons.
@@ -51,7 +51,7 @@ This project uses `uv` for package management.
 This example simulates the data collection and sampling process of a typical Off-Policy algorithm (like SAC).
 
 ```python
-import torch
+import numpy as np
 from rl_buffer.replay_buffer import ReplayBuffer
 from rl_buffer.stats_tracker import StatsTracker
 
@@ -61,7 +61,6 @@ BUFFER_SIZE = 1000
 BATCH_SIZE = 64
 OBS_SHAPE = (16,)
 ACTION_SHAPE = (4,)
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # 2. Initialize StatsTracker and ReplayBuffer
 stats_tracker = StatsTracker(num_envs=NUM_ENVS)
@@ -71,23 +70,22 @@ replay_buffer = ReplayBuffer(
     obs_shape=OBS_SHAPE,
     action_shape=ACTION_SHAPE,
     stats_tracker=stats_tracker,
-    device=DEVICE
 )
 
-print(f"--- Populating ReplayBuffer on {DEVICE} ---")
+print(f"--- Populating ReplayBuffer ---")
 
 # 3. Simulate a data collection loop
 for step in range(BUFFER_SIZE):
     # Generate dummy data
-    obs = torch.randn(NUM_ENVS, *OBS_SHAPE)
-    action = torch.randn(NUM_ENVS, *ACTION_SHAPE)
-    reward = torch.randn(NUM_ENVS)
+    obs = np.random.randn(NUM_ENVS, *OBS_SHAPE).astype(np.float32)
+    action = np.random.randn(NUM_ENVS, *ACTION_SHAPE).astype(np.float32)
+    reward = np.random.randn(NUM_ENVS).astype(np.float32)
     # Simulate an environment terminating roughly every 100 steps
-    done = torch.rand(NUM_ENVS) < 0.01
-    truncated = torch.zeros(NUM_ENVS, dtype=torch.float32)
-    next_obs = torch.randn(NUM_ENVS, *OBS_SHAPE)
+    done = np.random.rand(NUM_ENVS) < 0.01
+    truncated = np.zeros(NUM_ENVS, dtype=bool)
+    next_obs = np.random.randn(NUM_ENVS, *OBS_SHAPE).astype(np.float32)
 
-    replay_buffer.add(obs, action, reward, done, next_obs, truncated)
+    replay_buffer.add(obs, action, reward, done, truncated, next_obs)
 
 print(f"Buffer populated. Current size: {len(replay_buffer)}")
 
@@ -111,7 +109,7 @@ for key, value in stats.items():
 This example simulates the complete workflow of an On-Policy algorithm (like PPO): collecting a rollout -> computing GAE -> iterating through the data for multiple training epochs.
 
 ```python
-import torch
+import numpy as np
 from rl_buffer.rollout_buffer import RolloutBuffer
 from rl_buffer.stats_tracker import StatsTracker
 
@@ -122,7 +120,6 @@ BATCH_SIZE = 64
 N_EPOCHS = 4
 OBS_SHAPE = (16,)
 ACTION_SHAPE = (1,)
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # 2. Initialize StatsTracker and RolloutBuffer
 stats_tracker = StatsTracker(num_envs=NUM_ENVS)
@@ -132,20 +129,19 @@ rollout_buffer = RolloutBuffer(
     obs_shape=OBS_SHAPE,
     action_shape=ACTION_SHAPE,
     stats_tracker=stats_tracker,
-    device=DEVICE
 )
 
-print(f"--- Collecting one rollout of {BUFFER_SIZE} steps on {DEVICE} ---")
+print(f"--- Collecting one rollout of {BUFFER_SIZE} steps ---")
 
 # 3. Simulate data collection (one full rollout)
 for _ in range(BUFFER_SIZE):
     # Generate dummy data (including value and log_prob)
-    obs = torch.randn(NUM_ENVS, *OBS_SHAPE)
-    action = torch.randn(NUM_ENVS, *ACTION_SHAPE)
-    reward = torch.randn(NUM_ENVS)
-    done = torch.zeros(NUM_ENVS, dtype=torch.bool)
-    value = torch.randn(NUM_ENVS)
-    log_prob = torch.randn(NUM_ENVS)
+    obs = np.random.randn(NUM_ENVS, *OBS_SHAPE).astype(np.float32)
+    action = np.random.randn(NUM_ENVS, *ACTION_SHAPE).astype(np.float32)
+    reward = np.random.randn(NUM_ENVS).astype(np.float32)
+    done = np.zeros(NUM_ENVS, dtype=bool)
+    value = np.random.randn(NUM_ENVS).astype(np.float32)
+    log_prob = np.random.randn(NUM_ENVS).astype(np.float32)
 
     rollout_buffer.add(obs, action, reward, done, value, log_prob)
 
@@ -153,8 +149,8 @@ print("Rollout collection complete.")
 
 # 4. Compute Advantages and Returns
 # Simulate getting the value estimate for the last state
-last_values = torch.randn(NUM_ENVS)
-last_dones = torch.zeros(NUM_ENVS, dtype=torch.bool)
+last_values = np.random.randn(NUM_ENVS).astype(np.float32)
+last_dones = np.zeros(NUM_ENVS, dtype=bool)
 rollout_buffer.compute_returns_and_advantages(last_values, last_dones)
 
 print("\n--- Simulating training loop for PPO ---")

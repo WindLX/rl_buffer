@@ -1,21 +1,21 @@
 # RL-Buffer
 
-[![PyTorch](https://img.shields.io/badge/PyTorch-%23EE4C2C.svg?style=for-the-badge&logo=PyTorch&logoColor=white)](https://pytorch.org/)
+[![NumPy](https://img.shields.io/badge/NumPy-%23013243.svg?style=for-the-badge&logo=numpy&logoColor=white)](https://numpy.org/)
 [![Python Version](https://img.shields.io/badge/Python-3.12%2B-blue?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 
 [English](README.md) | [中文](README_zh-cn.md) 
 
-**`rl-buffer`** 是一个为现代强化学习算法设计的高性能、高灵活性、功能丰富的 PyTorch 缓冲库。它提供了专为 Off-Policy 和 On-Policy 算法优化的核心组件，并集成了强大的统计跟踪功能，旨在加速您的RL研究和开发流程。
+**`rl-buffer`** 是一个为现代强化学习算法设计的高性能、高灵活性、功能丰富的 NumPy 缓冲库。它提供了专为 Off-Policy 和 On-Policy 算法优化的核心组件，并集成了强大的统计跟踪功能，旨在加速您的RL研究和开发流程。
 
 ## ✨ 核心特性
 
--   **高性能**: 所有缓冲操作都基于 `torch.Tensor`，无缝支持 GPU 加速，最大限度地减少了数据在 CPU 和 GPU 之间的传输。
+-   **高性能**: 所有缓冲操作都基于 `np.ndarray`，利用 NumPy 的高效数组操作，适合作为 CPU 端的经验存储。
 -   **两种核心缓冲**:
     -   `ReplayBuffer`: 为 DQN, SAC, DDPG 等 Off-Policy 算法设计的标准经验回放缓冲。
     -   `RolloutBuffer`: 为 PPO, A2C 等 On-Policy 算法设计，内置 **GAE (Generalized Advantage Estimation)** 计算。
 -   **高灵活性**:
-    -   **自定义数据类型**: 支持为观测 (`obs`) 和动作 (`action`) 指定 `dtype`（例如，`torch.uint8` 用于图像观测），有效优化内存/显存占用。
+    -   **自定义数据类型**: 支持为观测 (`obs`) 和动作 (`action`) 指定 `dtype`（例如，`np.uint8` 用于图像观测），有效优化内存占用。
     -   **多环境并行**: 原生支持与多个并行环境（`num_envs`）的交互。
 -   **强大的统计与诊断**:
     -   内置 `StatsTracker`，可轻松跟踪和记录回合的奖励、长度、自定义指标（如游戏得分）以及终止原因。
@@ -51,7 +51,7 @@
 这个例子模拟了一个典型的 Off-Policy 算法（如 SAC）的数据收集和采样过程。
 
 ```python
-import torch
+import numpy as np
 from rl_buffer.replay_buffer import ReplayBuffer
 from rl_buffer.stats_tracker import StatsTracker
 
@@ -61,7 +61,6 @@ BUFFER_SIZE = 1000
 BATCH_SIZE = 64
 OBS_SHAPE = (16,)
 ACTION_SHAPE = (4,)
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # 2. 初始化 StatsTracker 和 ReplayBuffer
 stats_tracker = StatsTracker(num_envs=NUM_ENVS)
@@ -71,23 +70,22 @@ replay_buffer = ReplayBuffer(
     obs_shape=OBS_SHAPE,
     action_shape=ACTION_SHAPE,
     stats_tracker=stats_tracker,
-    device=DEVICE
 )
 
-print(f"--- Populating ReplayBuffer on {DEVICE} ---")
+print(f"--- Populating ReplayBuffer ---")
 
 # 3. 模拟数据收集循环
 for step in range(BUFFER_SIZE):
     # 生成模拟数据
-    obs = torch.randn(NUM_ENVS, *OBS_SHAPE)
-    action = torch.randn(NUM_ENVS, *ACTION_SHAPE)
-    reward = torch.randn(NUM_ENVS)
+    obs = np.random.randn(NUM_ENVS, *OBS_SHAPE).astype(np.float32)
+    action = np.random.randn(NUM_ENVS, *ACTION_SHAPE).astype(np.float32)
+    reward = np.random.randn(NUM_ENVS).astype(np.float32)
     # 模拟大约每 100 步有一个环境结束
-    done = torch.rand(NUM_ENVS) < 0.01
-    truncated = torch.zeros(NUM_ENVS, dtype=torch.float32)
-    next_obs = torch.randn(NUM_ENVS, *OBS_SHAPE)
+    done = np.random.rand(NUM_ENVS) < 0.01
+    truncated = np.zeros(NUM_ENVS, dtype=bool)
+    next_obs = np.random.randn(NUM_ENVS, *OBS_SHAPE).astype(np.float32)
 
-    replay_buffer.add(obs, action, reward, done, next_obs, truncated)
+    replay_buffer.add(obs, action, reward, done, truncated, next_obs)
 
 print(f"Buffer populated. Current size: {len(replay_buffer)}")
 
@@ -112,7 +110,7 @@ for key, value in stats.items():
 这个例子模拟了 On-Policy 算法（如 PPO）的完整流程：收集一个 rollout -> 计算 GAE -> 在多个 epoch 中迭代训练。
 
 ```python
-import torch
+import numpy as np
 from rl_buffer.rollout_buffer import RolloutBuffer
 from rl_buffer.stats_tracker import StatsTracker
 
@@ -123,7 +121,6 @@ BATCH_SIZE = 64
 N_EPOCHS = 4
 OBS_SHAPE = (16,)
 ACTION_SHAPE = (1,)
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 # 2. 初始化 StatsTracker 和 RolloutBuffer
 stats_tracker = StatsTracker(num_envs=NUM_ENVS)
@@ -133,20 +130,19 @@ rollout_buffer = RolloutBuffer(
     obs_shape=OBS_SHAPE,
     action_shape=ACTION_SHAPE,
     stats_tracker=stats_tracker,
-    device=DEVICE
 )
 
-print(f"--- Collecting one rollout of {BUFFER_SIZE} steps on {DEVICE} ---")
+print(f"--- Collecting one rollout of {BUFFER_SIZE} steps ---")
 
 # 3. 模拟数据收集 (一个 rollout)
 for _ in range(BUFFER_SIZE):
     # 生成模拟数据 (包括 value 和 log_prob)
-    obs = torch.randn(NUM_ENVS, *OBS_SHAPE)
-    action = torch.randn(NUM_ENVS, *ACTION_SHAPE)
-    reward = torch.randn(NUM_ENVS)
-    done = torch.zeros(NUM_ENVS, dtype=torch.bool)
-    value = torch.randn(NUM_ENVS)
-    log_prob = torch.randn(NUM_ENVS)
+    obs = np.random.randn(NUM_ENVS, *OBS_SHAPE).astype(np.float32)
+    action = np.random.randn(NUM_ENVS, *ACTION_SHAPE).astype(np.float32)
+    reward = np.random.randn(NUM_ENVS).astype(np.float32)
+    done = np.zeros(NUM_ENVS, dtype=bool)
+    value = np.random.randn(NUM_ENVS).astype(np.float32)
+    log_prob = np.random.randn(NUM_ENVS).astype(np.float32)
 
     rollout_buffer.add(obs, action, reward, done, value, log_prob)
 
@@ -154,8 +150,8 @@ print("Rollout collection complete.")
 
 # 4. 计算 Advantages 和 Returns
 # 模拟获取最后一个状态的 value estimate
-last_values = torch.randn(NUM_ENVS)
-last_dones = torch.zeros(NUM_ENVS, dtype=torch.bool)
+last_values = np.random.randn(NUM_ENVS).astype(np.float32)
+last_dones = np.zeros(NUM_ENVS, dtype=bool)
 rollout_buffer.compute_returns_and_advantages(last_values, last_dones)
 
 print("\n--- Simulating training loop for PPO ---")
