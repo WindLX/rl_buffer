@@ -1,6 +1,5 @@
 import pytest
 
-import torch
 import numpy as np
 
 from rl_buffer import RolloutBuffer, StatsTracker
@@ -42,12 +41,16 @@ def test_initialization(setup_buffer: tuple[RolloutBuffer, StatsTracker]):
 def test_add_transition(setup_buffer: tuple[RolloutBuffer, StatsTracker]):
     """Test adding a single transition."""
     buffer = setup_buffer[0]
-    obs = torch.rand(buffer.num_envs, *buffer._observations.shape[2:])
-    action = torch.rand(buffer.num_envs, *buffer._actions.shape[2:])
-    reward = torch.tensor([1.0, 2.0])
-    done = torch.tensor([False, False])
-    value = torch.tensor([0.5, 0.6])
-    log_prob = torch.tensor([-0.1, -0.2])
+    obs = np.random.rand(buffer.num_envs, *buffer._observations.shape[2:]).astype(
+        np.float32
+    )
+    action = np.random.rand(buffer.num_envs, *buffer._actions.shape[2:]).astype(
+        np.float32
+    )
+    reward = np.array([1.0, 2.0], dtype=np.float32)
+    done = np.array([False, False], dtype=bool)
+    value = np.array([0.5, 0.6], dtype=np.float32)
+    log_prob = np.array([-0.1, -0.2], dtype=np.float32)
 
     buffer.add(
         obs,
@@ -60,23 +63,27 @@ def test_add_transition(setup_buffer: tuple[RolloutBuffer, StatsTracker]):
 
     assert buffer.current_size == 1
     assert not buffer.full
-    torch.testing.assert_close(buffer._observations[0], obs, atol=1e-5, rtol=1e-5)
-    torch.testing.assert_close(buffer._rewards[0], reward, atol=1e-5, rtol=1e-5)
-    torch.testing.assert_close(buffer._dones[0], done, atol=1e-5, rtol=1e-5)
-    torch.testing.assert_close(buffer._values[0], value, atol=1e-5, rtol=1e-5)
-    torch.testing.assert_close(buffer._log_probs[0], log_prob, atol=1e-5, rtol=1e-5)
+    np.testing.assert_allclose(buffer._observations[0], obs, atol=1e-5, rtol=1e-5)
+    np.testing.assert_allclose(buffer._rewards[0], reward, atol=1e-5, rtol=1e-5)
+    np.testing.assert_allclose(buffer._dones[0], done, atol=1e-5, rtol=1e-5)
+    np.testing.assert_allclose(buffer._values[0], value, atol=1e-5, rtol=1e-5)
+    np.testing.assert_allclose(buffer._log_probs[0], log_prob, atol=1e-5, rtol=1e-5)
 
 
 def test_fill_buffer(setup_buffer: tuple[RolloutBuffer, StatsTracker]):
     """Test filling the buffer to its capacity."""
     buffer = setup_buffer[0]
     for i in range(buffer._buffer_size):
-        obs = torch.rand(buffer.num_envs, *buffer._observations.shape[2:])
-        action = torch.rand(buffer.num_envs, *buffer._actions.shape[2:])
-        reward = torch.tensor([float(i), float(i + 1)])
-        done = torch.tensor([False, False])
-        value = torch.tensor([0.5, 0.6])
-        log_prob = torch.tensor([-0.1, -0.2])
+        obs = np.random.rand(buffer.num_envs, *buffer._observations.shape[2:]).astype(
+            np.float32
+        )
+        action = np.random.rand(buffer.num_envs, *buffer._actions.shape[2:]).astype(
+            np.float32
+        )
+        reward = np.array([float(i), float(i + 1)], dtype=np.float32)
+        done = np.array([False, False], dtype=bool)
+        value = np.array([0.5, 0.6], dtype=np.float32)
+        log_prob = np.array([-0.1, -0.2], dtype=np.float32)
         buffer.add(
             obs,
             action,
@@ -99,12 +106,16 @@ def test_reset_buffer(setup_buffer: tuple[RolloutBuffer, StatsTracker]):
     buffer = setup_buffer[0]
     # Fill partially
     for i in range(buffer._buffer_size // 2):
-        obs = torch.rand(buffer.num_envs, *buffer._observations.shape[2:])
-        action = torch.rand(buffer.num_envs, *buffer._actions.shape[2:])
-        reward = torch.tensor([1.0, 2.0])
-        done = torch.tensor([False, False])
-        value = torch.tensor([0.5, 0.6])
-        log_prob = torch.tensor([-0.1, -0.2])
+        obs = np.random.rand(buffer.num_envs, *buffer._observations.shape[2:]).astype(
+            np.float32
+        )
+        action = np.random.rand(buffer.num_envs, *buffer._actions.shape[2:]).astype(
+            np.float32
+        )
+        reward = np.array([1.0, 2.0], dtype=np.float32)
+        done = np.array([False, False], dtype=bool)
+        value = np.array([0.5, 0.6], dtype=np.float32)
+        log_prob = np.array([-0.1, -0.2], dtype=np.float32)
         buffer.add(
             obs,
             action,
@@ -141,24 +152,32 @@ def test_compute_returns_and_advantages(
     )
 
     # Define a simple sequence of rewards, values, and dones
-    rewards = torch.tensor([[1.0], [2.0], [3.0]])  # Shape (buffer_size, num_envs)
-    values = torch.tensor([[0.1], [0.2], [0.3]])  # Shape (buffer_size, num_envs)
-    dones = torch.tensor([[False], [False], [True]])  # Episode ends at step 2 (index 2)
+    rewards = np.array(
+        [[1.0], [2.0], [3.0]], dtype=np.float32
+    )  # Shape (buffer_size, num_envs)
+    values = np.array(
+        [[0.1], [0.2], [0.3]], dtype=np.float32
+    )  # Shape (buffer_size, num_envs)
+    dones = np.array(
+        [[False], [False], [True]], dtype=bool
+    )  # Episode ends at step 2 (index 2)
 
     # Fill the buffer
     for i in range(buffer_size):
         buffer.add(
-            torch.tensor([[0.0]]),
-            torch.tensor([[0.0]]),
+            np.array([[0.0]], dtype=np.float32),
+            np.array([[0.0]], dtype=np.float32),
             rewards[i],
             dones[i],
             values[i],
-            torch.tensor([-0.5]),
+            np.array([-0.5], dtype=np.float32),
         )
 
-    last_values = torch.tensor([0.4])  # Value of the state after the last step
-    last_dones = torch.tensor(
-        [True]
+    last_values = np.array(
+        [0.4], dtype=np.float32
+    )  # Value of the state after the last step
+    last_dones = np.array(
+        [True], dtype=bool
     )  # The episode ended, so effectively done from here
 
     buffer.compute_returns_and_advantages(last_values, last_dones)
@@ -177,12 +196,15 @@ def test_compute_returns_and_advantages(
 
     expected_delta_2 = (
         rewards[2][0]
-        + buffer.gamma * last_values[0] * (1.0 - last_dones[0].float())
+        + buffer.gamma * last_values[0] * (1.0 - last_dones[0].astype(np.float32))
         - values[2][0]
     )
     expected_gae_2 = (
         expected_delta_2
-        + buffer.gamma * buffer.gae_lambda * (1.0 - last_dones[0].float()) * 0
+        + buffer.gamma
+        * buffer.gae_lambda
+        * (1.0 - last_dones[0].astype(np.float32))
+        * 0
     )  # GAE from next step is 0
     expected_returns_2 = expected_gae_2 + values[2][0]
 
@@ -195,14 +217,14 @@ def test_compute_returns_and_advantages(
 
     expected_delta_1 = (
         rewards[1][0]
-        + buffer.gamma * values[2][0] * (1.0 - dones[2][0].float())
+        + buffer.gamma * values[2][0] * (1.0 - dones[2][0].astype(np.float32))
         - values[1][0]
     )
     expected_gae_1 = (
         expected_delta_1
         + buffer.gamma
         * buffer.gae_lambda
-        * (1.0 - dones[2][0].float())
+        * (1.0 - dones[2][0].astype(np.float32))
         * expected_gae_2
     )  # Using expected_gae_2 for calculation
     expected_returns_1 = expected_gae_1 + values[1][0]
@@ -216,36 +238,36 @@ def test_compute_returns_and_advantages(
 
     expected_delta_0 = (
         rewards[0][0]
-        + buffer.gamma * values[1][0] * (1.0 - dones[1][0].float())
+        + buffer.gamma * values[1][0] * (1.0 - dones[1][0].astype(np.float32))
         - values[0][0]
     )
     expected_gae_0 = (
         expected_delta_0
         + buffer.gamma
         * buffer.gae_lambda
-        * (1.0 - dones[1][0].float())
+        * (1.0 - dones[1][0].astype(np.float32))
         * expected_gae_1
     )  # Using expected_gae_1
     expected_returns_0 = expected_gae_0 + values[0][0]
 
-    torch.testing.assert_close(
+    np.testing.assert_allclose(
         buffer._advantages[2][0], expected_gae_2, atol=1e-5, rtol=1e-5
     )
-    torch.testing.assert_close(
+    np.testing.assert_allclose(
         buffer._returns[2][0], expected_returns_2, atol=1e-5, rtol=1e-5
     )
 
-    torch.testing.assert_close(
+    np.testing.assert_allclose(
         buffer._advantages[1][0], expected_gae_1, atol=1e-5, rtol=1e-5
     )
-    torch.testing.assert_close(
+    np.testing.assert_allclose(
         buffer._returns[1][0], expected_returns_1, atol=1e-5, rtol=1e-5
     )
 
-    torch.testing.assert_close(
+    np.testing.assert_allclose(
         buffer._advantages[0][0], expected_gae_0, atol=1e-5, rtol=1e-5
     )
-    torch.testing.assert_close(
+    np.testing.assert_allclose(
         buffer._returns[0][0], expected_returns_0, atol=1e-5, rtol=1e-5
     )
 
@@ -255,12 +277,22 @@ def test_get_mini_batches(setup_buffer: tuple[RolloutBuffer, StatsTracker]):
     buffer = setup_buffer[0]
     total_steps = buffer._buffer_size * buffer.num_envs
     for i in range(buffer._buffer_size):
-        obs = torch.rand(buffer.num_envs, *buffer._observations.shape[2:]) + i
-        action = torch.rand(buffer.num_envs, *buffer._actions.shape[2:]) + i
-        reward = torch.tensor([float(i), float(i + 1)])
-        done = torch.tensor([False, False])
-        value = torch.tensor([0.5, 0.6]) + i
-        log_prob = torch.tensor([-0.1, -0.2]) - i
+        obs = (
+            np.random.rand(buffer.num_envs, *buffer._observations.shape[2:]).astype(
+                np.float32
+            )
+            + i
+        )
+        action = (
+            np.random.rand(buffer.num_envs, *buffer._actions.shape[2:]).astype(
+                np.float32
+            )
+            + i
+        )
+        reward = np.array([float(i), float(i + 1)], dtype=np.float32)
+        done = np.array([False, False], dtype=bool)
+        value = np.array([0.5, 0.6], dtype=np.float32) + i
+        log_prob = np.array([-0.1, -0.2], dtype=np.float32) - i
         buffer.add(
             obs,
             action,
@@ -270,8 +302,8 @@ def test_get_mini_batches(setup_buffer: tuple[RolloutBuffer, StatsTracker]):
             log_prob,
         )
 
-    last_values = torch.tensor([0.4, 0.5])
-    last_dones = torch.tensor([False, False])
+    last_values = np.array([0.4, 0.5], dtype=np.float32)
+    last_dones = np.array([False, False], dtype=bool)
     buffer.compute_returns_and_advantages(
         last_values,
         last_dones,
@@ -298,8 +330,8 @@ def test_get_mini_batches(setup_buffer: tuple[RolloutBuffer, StatsTracker]):
     # For shuffle=False, we can check content of first batch
     expected_obs_flat = buffer._observations.reshape(
         total_steps, *buffer._observations.shape[2:]
-    ).clone()
-    torch.testing.assert_close(first_batch.observations, expected_obs_flat[:batch_size])
+    ).copy()
+    np.testing.assert_allclose(first_batch.observations, expected_obs_flat[:batch_size])
 
     # Test with shuffle=True to ensure it doesn't break
     shuffled_batches = list(buffer.get(batch_size=batch_size, shuffle=True))
@@ -314,12 +346,16 @@ def test_episode_statistics_no_episodes_completed(
     buffer = setup_buffer[0]
     # Add steps without any 'done'
     for _ in range(buffer._buffer_size // 2):
-        obs = torch.rand(buffer.num_envs, *buffer._observations.shape[2:])
-        action = torch.rand(buffer.num_envs, *buffer._actions.shape[2:])
-        reward = torch.tensor([1.0, 2.0])
-        done = torch.tensor([False, False])
-        value = torch.tensor([0.5, 0.6])
-        log_prob = torch.tensor([-0.1, -0.2])
+        obs = np.random.rand(buffer.num_envs, *buffer._observations.shape[2:]).astype(
+            np.float32
+        )
+        action = np.random.rand(buffer.num_envs, *buffer._actions.shape[2:]).astype(
+            np.float32
+        )
+        reward = np.array([1.0, 2.0], dtype=np.float32)
+        done = np.array([False, False], dtype=bool)
+        value = np.array([0.5, 0.6], dtype=np.float32)
+        log_prob = np.array([-0.1, -0.2], dtype=np.float32)
         buffer.add(
             obs,
             action,
@@ -340,20 +376,24 @@ def test_episode_statistics_single_episode_per_env(
     buffer = setup_buffer[0]
     # Env 0: rewards [1, 1, 1], done at step 2 (length 3, total reward 3)
     # Env 1: rewards [2, 2, 2], done at step 2 (length 3, total reward 6)
-    rewards_per_step = torch.tensor([[1.0, 2.0], [1.0, 2.0], [1.0, 2.0]])
-    dones_per_step = torch.tensor(
-        [[False, False], [False, False], [True, True]]
+    rewards_per_step = np.array([[1.0, 2.0], [1.0, 2.0], [1.0, 2.0]], dtype=np.float32)
+    dones_per_step = np.array(
+        [[False, False], [False, False], [True, True]], dtype=bool
     )  # Both envs done at this step
 
-    custom_metrics_per_step = torch.tensor(
-        [[0.1, 0.2], [0.2, 0.4], [0.3, 0.6]]
+    custom_metrics_per_step = np.array(
+        [[0.1, 0.2], [0.2, 0.4], [0.3, 0.6]], dtype=np.float32
     )  # Custom metrics for each
 
     for i in range(len(rewards_per_step)):
-        obs = torch.rand(buffer.num_envs, *buffer._observations.shape[2:])
-        action = torch.rand(buffer.num_envs, *buffer._actions.shape[2:])
-        value = torch.tensor([0.5, 0.6])
-        log_prob = torch.tensor([-0.1, -0.2])
+        obs = np.random.rand(buffer.num_envs, *buffer._observations.shape[2:]).astype(
+            np.float32
+        )
+        action = np.random.rand(buffer.num_envs, *buffer._actions.shape[2:]).astype(
+            np.float32
+        )
+        value = np.array([0.5, 0.6], dtype=np.float32)
+        log_prob = np.array([-0.1, -0.2], dtype=np.float32)
         buffer.add(
             obs,
             action,
@@ -366,9 +406,9 @@ def test_episode_statistics_single_episode_per_env(
 
     _, stats = buffer.stats_tracker.get_statistics()
 
-    torch.testing.assert_close(stats["Rollout/rewards_mean"], (3.0 + 6.0) / 2)
-    torch.testing.assert_close(stats["Rollout/lengths_mean"], (3 + 3) / 2)
-    torch.testing.assert_close(
+    np.testing.assert_allclose(stats["Rollout/rewards_mean"], (3.0 + 6.0) / 2)
+    np.testing.assert_allclose(stats["Rollout/lengths_mean"], (3 + 3) / 2)
+    np.testing.assert_allclose(
         stats["Rollout/custom_metric_mean"], (0.1 + 0.2 + 0.3 + 0.2 + 0.4 + 0.6) / 2
     )
 
@@ -385,43 +425,43 @@ def test_episode_statistics_multiple_episodes_different_lengths(
 
     # Step 0
     buffer.add(
-        torch.zeros((2, 4)),
-        torch.zeros((2, 2)),
-        torch.tensor([1.0, 1.0]),
-        torch.tensor([False, False]),
-        torch.zeros(2),
-        torch.zeros(2),
-        {"custom_metric": torch.tensor([0.1, 0.2])},  # extra info
+        np.zeros((2, 4), dtype=np.float32),
+        np.zeros((2, 2), dtype=np.float32),
+        np.array([1.0, 1.0], dtype=np.float32),
+        np.array([False, False], dtype=bool),
+        np.zeros(2, dtype=np.float32),
+        np.zeros(2, dtype=np.float32),
+        {"custom_metric": np.array([0.1, 0.2], dtype=np.float32)},  # extra info
     )
     # Step 1
     buffer.add(
-        torch.zeros((2, 4)),
-        torch.zeros((2, 2)),
-        torch.tensor([1.0, 1.0]),
-        torch.tensor([True, False]),
-        torch.zeros(2),
-        torch.zeros(2),
-        {"custom_metric": torch.tensor([0.2, 0.4])},  # extra info
+        np.zeros((2, 4), dtype=np.float32),
+        np.zeros((2, 2), dtype=np.float32),
+        np.array([1.0, 1.0], dtype=np.float32),
+        np.array([True, False], dtype=bool),
+        np.zeros(2, dtype=np.float32),
+        np.zeros(2, dtype=np.float32),
+        {"custom_metric": np.array([0.2, 0.4], dtype=np.float32)},  # extra info
     )  # Env 0 done (rew=2, len=2)
     # Step 2
     buffer.add(
-        torch.zeros((2, 4)),
-        torch.zeros((2, 2)),
-        torch.tensor([2.0, 1.0]),
-        torch.tensor([False, True]),
-        torch.zeros(2),
-        torch.zeros(2),
-        {"custom_metric": torch.tensor([0.3, 0.6])},  # extra info
+        np.zeros((2, 4), dtype=np.float32),
+        np.zeros((2, 2), dtype=np.float32),
+        np.array([2.0, 1.0], dtype=np.float32),
+        np.array([False, True], dtype=bool),
+        np.zeros(2, dtype=np.float32),
+        np.zeros(2, dtype=np.float32),
+        {"custom_metric": np.array([0.3, 0.6], dtype=np.float32)},  # extra info
     )  # Env 1 done (rew=3, len=3)
     # Step 3
     buffer.add(
-        torch.zeros((2, 4)),
-        torch.zeros((2, 2)),
-        torch.tensor([2.0, 0.0]),
-        torch.tensor([True, False]),
-        torch.zeros(2),
-        torch.zeros(2),
-        {"custom_metric": torch.tensor([0.4, 0.0])},  # extra info
+        np.zeros((2, 4), dtype=np.float32),
+        np.zeros((2, 2), dtype=np.float32),
+        np.array([2.0, 0.0], dtype=np.float32),
+        np.array([True, False], dtype=bool),
+        np.zeros(2, dtype=np.float32),
+        np.zeros(2, dtype=np.float32),
+        {"custom_metric": np.array([0.4, 0.0], dtype=np.float32)},  # extra info
     )  # Env 0 done (rew=4, len=2)
 
     _, stats = buffer.stats_tracker.get_statistics()
@@ -456,12 +496,12 @@ def test_max_ep_info_buffer_limit():
     # Complete 5 episodes
     for i in range(5):
         buffer.add(
-            torch.zeros((1, 1)),
-            torch.zeros((1, 1)),
-            torch.tensor([float(i)]),
-            torch.tensor([True]),
-            torch.zeros(1),
-            torch.zeros(1),
+            np.zeros((1, 1), dtype=np.float32),
+            np.zeros((1, 1), dtype=np.float32),
+            np.array([float(i)], dtype=np.float32),
+            np.array([True], dtype=bool),
+            np.zeros(1, dtype=np.float32),
+            np.zeros(1, dtype=np.float32),
         )
 
     assert len(buffer.stats_tracker.ep_info_buffer) == max_ep_info
@@ -493,24 +533,24 @@ def test_gae_with_dones(setup_buffer: tuple[RolloutBuffer, StatsTracker]):
     )
 
     # Scenario: Episode ends at step 2 (index 2)
-    rewards = torch.tensor([[10.0], [0.0], [0.0], [100.0], [0.0]])
-    values = torch.tensor([[1.0], [2.0], [3.0], [4.0], [5.0]])
-    dones = torch.tensor([[False], [False], [True], [False], [False]])
+    rewards = np.array([[10.0], [0.0], [0.0], [100.0], [0.0]])
+    values = np.array([[1.0], [2.0], [3.0], [4.0], [5.0]])
+    dones = np.array([[False], [False], [True], [False], [False]])
 
     for i in range(buffer_size):
         buffer.add(
-            torch.zeros((1, 1)),
-            torch.zeros((1, 1)),
+            np.zeros((1, 1)),
+            np.zeros((1, 1)),
             rewards[i],
             dones[i],
             values[i],
-            torch.zeros(1),
+            np.zeros(1),
         )
 
-    last_values = torch.tensor(
+    last_values = np.array(
         [0.0]
     )  # Assuming new episode starts, value of next state is 0
-    last_dones = torch.tensor([False])
+    last_dones = np.array([False])
 
     buffer.compute_returns_and_advantages(last_values, last_dones)
 

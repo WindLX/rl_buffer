@@ -1,5 +1,4 @@
 import pytest
-import torch
 import numpy as np
 
 # 假设 PrioritizedReplayBuffer 和相关类在这个路径
@@ -42,12 +41,12 @@ def test_per_buffer_add(per_buffer):
     """Test adding transitions to the buffer."""
     # 添加一个时间步的数据 (num_envs=2)
     per_buffer.add(
-        obs=torch.zeros(2, 1),
-        action=torch.zeros(2, 1),
-        reward=torch.zeros(2),
-        done=torch.zeros(2, dtype=torch.bool),
-        truncated=torch.zeros(2, dtype=torch.bool),
-        next_obs=torch.zeros(2, 1),
+        obs=np.zeros((2, 1), dtype=np.float32),
+        action=np.zeros((2, 1), dtype=np.float32),
+        reward=np.zeros(2, dtype=np.float32),
+        done=np.zeros(2, dtype=bool),
+        truncated=np.zeros(2, dtype=bool),
+        next_obs=np.zeros((2, 1), dtype=np.float32),
     )
 
     assert per_buffer.current_size == 1
@@ -60,12 +59,12 @@ def test_per_buffer_add(per_buffer):
 
     # 再添加一个时间步
     per_buffer.add(
-        obs=torch.ones(2, 1),
-        action=torch.ones(2, 1),
-        reward=torch.ones(2),
-        done=torch.zeros(2, dtype=torch.bool),
-        truncated=torch.zeros(2, dtype=torch.bool),
-        next_obs=torch.ones(2, 1),
+        obs=np.ones((2, 1), dtype=np.float32),
+        action=np.ones((2, 1), dtype=np.float32),
+        reward=np.ones(2, dtype=np.float32),
+        done=np.zeros(2, dtype=bool),
+        truncated=np.zeros(2, dtype=bool),
+        next_obs=np.ones((2, 1), dtype=np.float32),
     )
 
     assert per_buffer.current_size == 2
@@ -73,8 +72,8 @@ def test_per_buffer_add(per_buffer):
     assert np.isclose(per_buffer.sum_tree.total_priority, 4.0)
 
     # 检查数据是否被正确存储
-    assert torch.all(per_buffer._observations[1, 0] == 1.0)
-    assert torch.all(per_buffer._actions[1, 1] == 1.0)
+    assert np.all(per_buffer._observations[1, 0] == 1.0)
+    assert np.all(per_buffer._actions[1, 1] == 1.0)
 
 
 def test_per_buffer_get(per_buffer):
@@ -82,12 +81,12 @@ def test_per_buffer_get(per_buffer):
     # 填充 buffer
     for i in range(4):
         per_buffer.add(
-            obs=torch.full((2, 1), float(i)),
-            action=torch.zeros(2, 1),
-            reward=torch.zeros(2),
-            done=torch.zeros(2, dtype=torch.bool),
-            truncated=torch.zeros(2, dtype=torch.bool),
-            next_obs=torch.zeros(2, 1),
+            obs=np.full((2, 1), float(i), dtype=np.float32),
+            action=np.zeros((2, 1), dtype=np.float32),
+            reward=np.zeros(2, dtype=np.float32),
+            done=np.zeros(2, dtype=bool),
+            truncated=np.zeros(2, dtype=bool),
+            next_obs=np.zeros((2, 1), dtype=np.float32),
         )
 
     # 此时所有8个样本的优先级都是1.0，总和为8.0
@@ -101,8 +100,8 @@ def test_per_buffer_get(per_buffer):
 
     # 检查 IS 权重
     # 当 p 均匀时, P(i) = 1/N, w = (N * P(i))^-beta = (N * 1/N)^-1 = 1^-1 = 1
-    expected_weights = torch.ones(4)
-    assert torch.allclose(batch.weights, expected_weights)
+    expected_weights = np.ones(4, dtype=np.float32)
+    np.testing.assert_allclose(batch.weights, expected_weights)
 
 
 def test_per_buffer_update_priorities_and_get(per_buffer):
@@ -110,19 +109,19 @@ def test_per_buffer_update_priorities_and_get(per_buffer):
     # 1. 填充 buffer
     for i in range(4):
         per_buffer.add(
-            obs=torch.full((2, 1), float(i)),
-            action=torch.zeros(2, 1),
-            reward=torch.zeros(2),
-            done=torch.zeros(2, dtype=torch.bool),
-            truncated=torch.zeros(2, dtype=torch.bool),
-            next_obs=torch.zeros(2, 1),
+            obs=np.full((2, 1), float(i), dtype=np.float32),
+            action=np.zeros((2, 1), dtype=np.float32),
+            reward=np.zeros(2, dtype=np.float32),
+            done=np.zeros(2, dtype=bool),
+            truncated=np.zeros(2, dtype=bool),
+            next_obs=np.zeros((2, 1), dtype=np.float32),
         )
 
     # 2. 模拟第一次采样和训练，然后更新优先级
     # 假设我们采样了索引为 [0, 2, 5, 7] 的样本
-    indices_to_update = torch.tensor([0, 2, 5, 7])
+    indices_to_update = np.array([0, 2, 5, 7])
     # 假设计算出的 TD-errors 如下
-    td_errors = torch.tensor([0.1, 0.2, 1.0, 2.0])  # 样本5和7的error很大
+    td_errors = np.array([0.1, 0.2, 1.0, 2.0], dtype=np.float32)  # 样本5和7的error很大
 
     per_buffer.update_priorities(indices_to_update, td_errors)
 
@@ -138,7 +137,7 @@ def test_per_buffer_update_priorities_and_get(per_buffer):
     num_samples = 1000
     for _ in range(num_samples):
         batch = per_buffer.get(batch_size=1)
-        sampled_idx = batch.indices.item()
+        sampled_idx = batch.indices[0]
         sample_counts[sampled_idx] += 1
 
     # 断言高优先级样本被采样的次数远多于低优先级样本
@@ -150,7 +149,7 @@ def test_per_buffer_update_priorities_and_get(per_buffer):
     assert isinstance(batch, PrioritizedReplayBatch)
 
     # 权重不应该再是1.0了
-    assert not torch.allclose(batch.weights, torch.ones(4))
+    assert not np.allclose(batch.weights, np.ones(4))
 
     # 手动验证一个权重
     # P(i) = p_i / total_p
@@ -181,18 +180,18 @@ def test_weight_ratios_are_correct(per_buffer):
     # 2. 添加4个样本
     for i in range(4):
         buffer.add(
-            obs=torch.zeros(1, 1),
-            action=torch.zeros(1, 1),
-            reward=torch.zeros(1),
-            done=torch.zeros(1, dtype=torch.bool),
-            truncated=torch.zeros(1, dtype=torch.bool),
-            next_obs=torch.zeros(1, 1),
+            obs=np.zeros((1, 1), dtype=np.float32),
+            action=np.zeros((1, 1), dtype=np.float32),
+            reward=np.zeros(1, dtype=np.float32),
+            done=np.zeros(1, dtype=bool),
+            truncated=np.zeros(1, dtype=bool),
+            next_obs=np.zeros((1, 1), dtype=np.float32),
         )
 
     # 3. 设置已知的、不同的优先级
-    all_indices = torch.tensor([0, 1, 2, 3])
+    all_indices = np.array([0, 1, 2, 3])
     # 使用浮点数TD-error模拟真实场景
-    td_errors = torch.tensor([0.1, 0.5, 1.0, 2.0])
+    td_errors = np.array([0.1, 0.5, 1.0, 2.0], dtype=np.float32)
     buffer.update_priorities(all_indices, td_errors)
 
     # 4. 采样整个缓冲区以获得所有样本和权重
@@ -201,7 +200,7 @@ def test_weight_ratios_are_correct(per_buffer):
 
     # 5. 验证核心数学关系
     # 创建从索引到优先级和权重的映射
-    priorities = (torch.abs(td_errors) + buffer.epsilon) ** buffer.alpha
+    priorities = (np.abs(td_errors) + buffer.epsilon) ** buffer.alpha
     idx_to_priority = {i: p.item() for i, p in enumerate(priorities)}
     idx_to_weight = {
         idx.item(): w.item() for idx, w in zip(batch.indices, batch.weights)
@@ -234,6 +233,6 @@ def test_weight_ratios_are_correct(per_buffer):
 
     # 6. 额外检查 beta=0 的情况
     batch_beta0 = buffer.get(batch_size=4, beta=0.0)
-    assert torch.allclose(
-        batch_beta0.weights, torch.ones(4)
+    assert np.allclose(
+        batch_beta0.weights, np.ones(4)
     ), "Weights should all be 1.0 when beta=0.0"

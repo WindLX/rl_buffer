@@ -1,4 +1,4 @@
-import torch
+import numpy as np
 from rl_buffer import ReplayBuffer, StatsTracker
 
 
@@ -12,9 +12,9 @@ def run_replay_buffer_example():
     BATCH_SIZE = 64
     OBS_SHAPE = (16,)
     ACTION_SHAPE = (4,)
-    # Use torch.uint8 for observations to demonstrate dtype flexibility
-    OBS_DTYPE = torch.uint8
-    DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    # Use np.uint8 for observations to demonstrate dtype flexibility
+    OBS_DTYPE = np.uint8
+    DEVICE = "cpu"
 
     # 2. Initialize StatsTracker and ReplayBuffer
     stats_tracker = StatsTracker(num_envs=NUM_ENVS, category="OffPolicy")
@@ -35,16 +35,16 @@ def run_replay_buffer_example():
     for step in range(BUFFER_SIZE):
         # Generate dummy data
         # Observations are integers in [0, 255] for uint8
-        obs = torch.randint(0, 256, (NUM_ENVS, *OBS_SHAPE), dtype=OBS_DTYPE)
-        action = torch.randn(NUM_ENVS, *ACTION_SHAPE)
-        reward = torch.randn(NUM_ENVS)
+        obs = np.random.randint(0, 256, (NUM_ENVS, *OBS_SHAPE), dtype=OBS_DTYPE)
+        action = np.random.randn(NUM_ENVS, *ACTION_SHAPE).astype(np.float32)
+        reward = np.random.randn(NUM_ENVS).astype(np.float32)
         # Simulate that an environment terminates roughly every 100 steps
-        done = torch.rand(NUM_ENVS) < 0.01
-        truncated = torch.zeros(NUM_ENVS, dtype=torch.float32)
-        next_obs = torch.randint(0, 256, (NUM_ENVS, *OBS_SHAPE), dtype=OBS_DTYPE)
+        done = np.random.rand(NUM_ENVS) < 0.01
+        truncated = np.zeros(NUM_ENVS, dtype=bool)
+        next_obs = np.random.randint(0, 256, (NUM_ENVS, *OBS_SHAPE), dtype=OBS_DTYPE)
 
         # Add data to the buffer
-        replay_buffer.add(obs, action, reward, done, next_obs, truncated)
+        replay_buffer.add(obs, action, reward, done, truncated, next_obs)
 
     print(f"Buffer populated. Current size: {len(replay_buffer)}")
 
@@ -54,7 +54,7 @@ def run_replay_buffer_example():
         batch = replay_buffer.get(batch_size=BATCH_SIZE)
 
         # In a real training loop, you'd normalize observations if they are uint8
-        # obs_float = batch.observations.float() / 255.0
+        # obs_float = batch.observations.astype(np.float32) / 255.0
 
         print(
             f"Sampled observations shape: {batch.observations.shape} (dtype: {batch.observations.dtype})"
@@ -64,7 +64,7 @@ def run_replay_buffer_example():
 
     # 5. Get and print the collected statistics
     print("\n--- Episode Statistics ---")
-    stats = stats_tracker.get_statistics()
+    stats, _ = stats_tracker.get_statistics()
     if not stats:
         print("No complete episodes during this short rollout.")
     else:

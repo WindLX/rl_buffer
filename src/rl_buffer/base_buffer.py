@@ -2,7 +2,6 @@ from contextlib import contextmanager
 from typing import Iterator, Mapping, Any
 from enum import Enum
 
-import torch
 import numpy as np
 
 from .stats_tracker import StatsTracker
@@ -25,7 +24,7 @@ class BaseBuffer:
         _stats_tracker (StatsTracker): Tracker for episode statistics and metrics.
 
         num_envs (int): Number of parallel environments.
-        device (torch.device): Device on which to store tensors (CPU or GPU).
+        device (str): Device on which to store tensors (CPU or GPU).
     """
 
     def __init__(
@@ -33,8 +32,7 @@ class BaseBuffer:
         buffer_size: int,
         num_envs: int,
         stats_tracker: StatsTracker,
-        device: torch.device = torch.device("cpu"),
-        store_device: torch.device | None = None,
+        device: str = "cpu",
         reset_strategy: ResetStrategy = ResetStrategy.ERROR,
     ) -> None:
         # --- Buffer States ---
@@ -51,7 +49,6 @@ class BaseBuffer:
         # --- Buffer Parameters ---
         self.num_envs = num_envs
         self.device = device
-        self.store_device = store_device if store_device is not None else device
 
     def __len__(self) -> int:
         """

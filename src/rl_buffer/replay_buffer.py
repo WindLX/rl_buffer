@@ -1,7 +1,8 @@
 from dataclasses import dataclass
 from typing import Mapping, Any
 
-import torch
+import numpy as np
+from numpy.typing import DTypeLike
 
 from .base_buffer import BaseBuffer, ResetStrategy
 from .stats_tracker import StatsTracker
@@ -13,26 +14,25 @@ class ReplayBatch:
     Data batch for training a policy.
 
     Attributes:
-        obss (torch.Tensor): Observations, shape (batch_size, *obs_shape).
-        actions (torch.Tensor): Actions taken, shape (batch_size, *action_shape).
-        rewards (torch.Tensor): Rewards received, shape (batch_size,).
-        dones (torch.Tensor): Done flags, shape (batch_size,).
-        truncateds (torch.Tensor): Truncated flags, shape (batch_size,).
-        next_obss (torch.Tensor): Next observations, shape (batch_size, *obs_shape).
+        obss (np.ndarray): Observations, shape (batch_size, *obs_shape).
+        actions (np.ndarray): Actions taken, shape (batch_size, *action_shape).
+        rewards (np.ndarray): Rewards received, shape (batch_size,).
+        dones (np.ndarray): Done flags, shape (batch_size,).
+        truncateds (np.ndarray): Truncated flags, shape (batch_size,).
+        next_obss (np.ndarray): Next observations, shape (batch_size, *obs_shape).
     """
 
-    observations: torch.Tensor
-    actions: torch.Tensor
-    rewards: torch.Tensor
-    dones: torch.Tensor
-    truncateds: torch.Tensor
-    next_observations: torch.Tensor
+    observations: np.ndarray
+    actions: np.ndarray
+    rewards: np.ndarray
+    dones: np.ndarray
+    truncateds: np.ndarray
+    next_observations: np.ndarray
 
 
 class ReplayBuffer(BaseBuffer):
     """
     Replay buffer for RL with parallel environments.
-    All operations are performed on GPU for maximum performance.
 
     Attributes:
         _buffer_size (int): Maximum number of transitions to store in the buffer.
@@ -41,7 +41,7 @@ class ReplayBuffer(BaseBuffer):
         _stats_tracker (StatsTracker): Tracker for episode statistics and metrics.
 
         num_envs (int): Number of parallel environments.
-        device (torch.device): Device on which to store tensors (CPU or GPU).
+        device (str): Device on which to store tensors (CPU or GPU).
 
         obs_shape (tuple): Shape of the observation space.
         action_shape (tuple): Shape of the action space.
@@ -49,12 +49,12 @@ class ReplayBuffer(BaseBuffer):
         gamma (float): Discount factor for future rewards.
         gae_lambda (float): Lambda parameter for Generalized Advantage Estimation (GAE).
 
-        _observations (torch.Tensor): Tensor to store observations.
-        _actions (torch.Tensor): Tensor to store actions.
-        _rewards (torch.Tensor): Tensor to store rewards.
-        _dones (torch.Tensor): Tensor to store done flags for each transition.
-        _truncateds (torch.Tensor): Tensor to store truncated flags for each transition.
-        _next_observations (torch.Tensor): Tensor to store next observations.
+        _observations (np.ndarray): Tensor to store observations.
+        _actions (np.ndarray): Tensor to store actions.
+        _rewards (np.ndarray): Tensor to store rewards.
+        _dones (np.ndarray): Tensor to store done flags for each transition.
+        _truncateds (np.ndarray): Tensor to store truncated flags for each transition.
+        _next_observations (np.ndarray): Tensor to store next observations.
     """
 
     def __init__(
@@ -64,10 +64,9 @@ class ReplayBuffer(BaseBuffer):
         obs_shape: tuple[int, ...],
         action_shape: tuple[int, ...],
         stats_tracker: StatsTracker,
-        obs_dtype: torch.dtype = torch.float32,
-        action_dtype: torch.dtype = torch.float32,
-        device: torch.device = torch.device("cpu"),
-        store_device: torch.device | None = None,
+        obs_dtype: DTypeLike = np.float32,
+        action_dtype: DTypeLike = np.float32,
+        device: str = "cpu",
         reset_strategy: ResetStrategy = ResetStrategy.RECURRENT,
     ) -> None:
         # -- Base-Inheritance ---
@@ -76,7 +75,6 @@ class ReplayBuffer(BaseBuffer):
             num_envs=num_envs,
             stats_tracker=stats_tracker,
             device=device,
-            store_device=store_device,
             reset_strategy=reset_strategy,
         )
 
@@ -85,50 +83,42 @@ class ReplayBuffer(BaseBuffer):
         self.action_shape = action_shape
 
         # --- Buffer States ---
-        self._observations = torch.zeros(
-            (buffer_size, num_envs, *obs_shape), dtype=obs_dtype, device=store_device
+        self._observations = np.zeros(
+            (buffer_size, num_envs, *obs_shape), dtype=obs_dtype
         )
-        self._actions = torch.zeros(
-            (buffer_size, num_envs, *action_shape),
-            dtype=action_dtype,
-            device=store_device,
+        self._actions = np.zeros(
+            (buffer_size, num_envs, *action_shape), dtype=action_dtype
         )
-        self._rewards = torch.zeros(
-            (buffer_size, num_envs), dtype=torch.float32, device=store_device
-        )
-        self._dones = torch.zeros(
-            (buffer_size, num_envs), dtype=torch.bool, device=store_device
-        )
-        self._truncateds = torch.zeros(
-            (buffer_size, num_envs), dtype=torch.bool, device=store_device
-        )
-        self._next_observations = torch.zeros(
+        self._rewards = np.zeros((buffer_size, num_envs), dtype=np.float32)
+        self._dones = np.zeros((buffer_size, num_envs), dtype=bool)
+        self._truncateds = np.zeros((buffer_size, num_envs), dtype=bool)
+        self._next_observations = np.zeros(
             (buffer_size, num_envs, *obs_shape),
-            dtype=torch.float32,
-            device=store_device,
+            dtype=np.float32,
         )
 
-    @torch.no_grad()
     def add(
         self,
-        obs: torch.Tensor,
-        action: torch.Tensor,
-        reward: torch.Tensor,
-        done: torch.Tensor,
-        truncated: torch.Tensor,
-        next_obs: torch.Tensor,
+        obs: np.ndarray,
+        action: np.ndarray,
+        reward: np.ndarray,
+        done: np.ndarray,
+        truncated: np.ndarray,
+        next_obs: np.ndarray,
+        infos: Mapping[str, Any] = {},
+        done_reasons: list[str | None] = [],
     ) -> None:
         """
         Add a transition to the buffer.
         Also updates episode-wise statistics.
 
         Args:
-            obs: Observation at time t (torch.Tensor).
-            action: Action taken at time t (torch.Tensor).
-            reward: Reward received at time t (torch.Tensor).
-            done: Done flag at time t (torch.Tensor).
-            truncated: Truncated flag at time t (torch.Tensor).
-            next_obs: Next observation at time t (torch.Tensor).
+            obs: Observation at time t (np.ndarray).
+            action: Action taken at time t (np.ndarray).
+            reward: Reward received at time t (np.ndarray).
+            done: Done flag at time t (np.ndarray).
+            truncated: Truncated flag at time t (np.ndarray).
+            next_obs: Next observation at time t (np.ndarray).
             done_reason: Optional list of done reasons.
             infos: Additional metrics to track per episode.
 
@@ -136,14 +126,6 @@ class ReplayBuffer(BaseBuffer):
             RuntimeError: If the buffer is full and cannot accept more transitions.
         """
         with self.add_context() as pos:
-            # Ensure all inputs are on the correct device
-            obs = obs.to(self.store_device)
-            action = action.to(self.store_device)
-            reward = reward.to(self.store_device)
-            done = done.to(self.store_device)
-            truncated = truncated.to(self.store_device)
-            next_obs = next_obs.to(self.store_device)
-
             self._observations[pos] = obs
             self._actions[pos] = action
             self._rewards[pos] = reward
@@ -151,7 +133,8 @@ class ReplayBuffer(BaseBuffer):
             self._truncateds[pos] = truncated
             self._next_observations[pos] = next_obs
 
-    @torch.no_grad()
+            self._stats_tracker.update(done, reward, infos, done_reasons)
+
     def get(self, batch_size: int) -> ReplayBatch:
         """
         Sample a batch of transitions from the buffer.
@@ -176,10 +159,10 @@ class ReplayBuffer(BaseBuffer):
             )
 
         # 1. 采样时间步索引 (from [0, upper_bound-1])
-        batch_inds = torch.randint(0, upper_bound, size=(batch_size,))
+        batch_inds = np.random.randint(0, upper_bound, size=(batch_size,))
 
         # 2. 采样环境索引 (from [0, num_envs-1])
-        env_indices = torch.randint(0, self.num_envs, size=(batch_size,))
+        env_indices = np.random.randint(0, self.num_envs, size=(batch_size,))
 
         # 3. 根据二维索引提取数据
         obs = self._observations[batch_inds, env_indices]
@@ -190,10 +173,10 @@ class ReplayBuffer(BaseBuffer):
         truncateds = self._truncateds[batch_inds, env_indices]
 
         return ReplayBatch(
-            observations=obs.to(self.device),
-            actions=actions.to(self.device),
-            rewards=rewards.to(self.device),
-            next_observations=next_obs.to(self.device),
-            dones=dones.to(self.device),
-            truncateds=truncateds.to(self.device),
+            observations=obs,
+            actions=actions,
+            rewards=rewards,
+            next_observations=next_obs,
+            dones=dones,
+            truncateds=truncateds,
         )

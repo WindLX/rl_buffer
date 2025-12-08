@@ -1,7 +1,8 @@
 from dataclasses import dataclass
-import torch
-import numpy as np
 from typing import Mapping, Any
+
+import numpy as np
+from numpy.typing import DTypeLike
 
 from .base_buffer import BaseBuffer, ResetStrategy
 from .replay_buffer import ReplayBatch
@@ -15,8 +16,8 @@ class PrioritizedReplayBatch(ReplayBatch):
     包含重要性采样权重和样本索引的数据批次。
     """
 
-    indices: torch.Tensor
-    weights: torch.Tensor
+    indices: np.ndarray
+    weights: np.ndarray
 
 
 class PrioritizedReplayBuffer(BaseBuffer):
@@ -30,10 +31,9 @@ class PrioritizedReplayBuffer(BaseBuffer):
         alpha: float = 0.6,
         beta: float = 0.4,
         epsilon: float = 1e-6,
-        obs_dtype: torch.dtype = torch.float32,
-        action_dtype: torch.dtype = torch.float32,
-        device: torch.device = torch.device("cpu"),
-        store_device: torch.device | None = None,
+        obs_dtype: DTypeLike = np.float32,
+        action_dtype: DTypeLike = np.float32,
+        device: str = "cpu",
         reset_strategy: ResetStrategy = ResetStrategy.RECURRENT,
     ):
         # -- Base-Inheritance ---
@@ -42,7 +42,6 @@ class PrioritizedReplayBuffer(BaseBuffer):
             num_envs=num_envs,
             stats_tracker=stats_tracker,
             device=device,
-            store_device=store_device,
             reset_strategy=reset_strategy,
         )
 
@@ -58,51 +57,34 @@ class PrioritizedReplayBuffer(BaseBuffer):
         self._max_priority = 1.0
 
         # --- Buffer States ---
-        self._observations = torch.zeros(
-            (buffer_size, num_envs, *obs_shape), dtype=obs_dtype, device=store_device
+        self._observations = np.zeros(
+            (buffer_size, num_envs, *obs_shape), dtype=obs_dtype
         )
-        self._actions = torch.zeros(
-            (buffer_size, num_envs, *action_shape),
-            dtype=action_dtype,
-            device=store_device,
+        self._actions = np.zeros(
+            (buffer_size, num_envs, *action_shape), dtype=action_dtype
         )
-        self._rewards = torch.zeros(
-            (buffer_size, num_envs), dtype=torch.float32, device=store_device
-        )
-        self._dones = torch.zeros(
-            (buffer_size, num_envs), dtype=torch.bool, device=store_device
-        )
-        self._truncateds = torch.zeros(
-            (buffer_size, num_envs), dtype=torch.bool, device=store_device
-        )
-        self._next_observations = torch.zeros(
-            (buffer_size, num_envs, *obs_shape),
-            dtype=torch.float32,
-            device=store_device,
+        self._rewards = np.zeros((buffer_size, num_envs), dtype=np.float32)
+        self._dones = np.zeros((buffer_size, num_envs), dtype=bool)
+        self._truncateds = np.zeros((buffer_size, num_envs), dtype=bool)
+        self._next_observations = np.zeros(
+            (buffer_size, num_envs, *obs_shape), dtype=np.float32
         )
 
-    @torch.no_grad()
     def add(
         self,
-        obs: torch.Tensor,
-        action: torch.Tensor,
-        reward: torch.Tensor,
-        done: torch.Tensor,
-        truncated: torch.Tensor,
-        next_obs: torch.Tensor,
+        obs: np.ndarray,
+        action: np.ndarray,
+        reward: np.ndarray,
+        done: np.ndarray,
+        truncated: np.ndarray,
+        next_obs: np.ndarray,
+        infos: Mapping[str, Any] = {},
+        done_reasons: list[str | None] = [],
     ) -> None:
         """
         将新的 transition 添加到 buffer 中，并赋予其当前最大优先级。
         """
         with self.add_context() as pos:
-            # Ensure all inputs are on the correct device
-            obs = obs.to(self.store_device)
-            action = action.to(self.store_device)
-            reward = reward.to(self.store_device)
-            done = done.to(self.store_device)
-            truncated = truncated.to(self.store_device)
-            next_obs = next_obs.to(self.store_device)
-
             self._observations[pos] = obs
             self._actions[pos] = action
             self._rewards[pos] = reward
@@ -112,7 +94,8 @@ class PrioritizedReplayBuffer(BaseBuffer):
             for i in range(self.num_envs):
                 self.sum_tree.add(self._max_priority)
 
-    @torch.no_grad()
+            self._stats_tracker.update(done, reward, infos, done_reasons)
+
     def get(self, batch_size: int, beta: float | None = None) -> PrioritizedReplayBatch:
         """
         根据优先级采样一批数据，并计算重要性采样权重。
@@ -152,28 +135,23 @@ class PrioritizedReplayBuffer(BaseBuffer):
         truncateds = self._truncateds[time_indices, env_indices]
 
         return PrioritizedReplayBatch(
-            observations=obs.to(self.device),
-            actions=actions.to(self.device),
-            rewards=rewards.to(self.device),
-            next_observations=next_obs.to(self.device),
-            dones=dones.to(self.device),
-            truncateds=truncateds.to(self.device),
-            indices=torch.from_numpy(indices).to(self.device),
-            weights=torch.from_numpy(weights).float().to(self.device),
+            observations=obs,
+            actions=actions,
+            rewards=rewards,
+            next_observations=next_obs,
+            dones=dones,
+            truncateds=truncateds,
+            indices=indices,
+            weights=weights.astype(np.float32),
         )
 
-    def update_priorities(self, indices: torch.Tensor, td_errors: torch.Tensor) -> None:
+    def update_priorities(self, indices: np.ndarray, td_errors: np.ndarray) -> None:
         """
         在训练步骤之后，根据新的 TD-Error 更新样本的优先级。
         """
-        if isinstance(indices, torch.Tensor):
-            indices_np = indices.cpu().numpy()
-        if isinstance(td_errors, torch.Tensor):
-            td_errors_np = td_errors.cpu().numpy()
+        priorities = (np.abs(td_errors) + self.epsilon) ** self.alpha
 
-        priorities = (np.abs(td_errors_np) + self.epsilon) ** self.alpha
-
-        for idx, p in zip(indices_np, priorities):
+        for idx, p in zip(indices, priorities):
             self.sum_tree.update(idx, p)
 
         # 更新记录的最大优先级

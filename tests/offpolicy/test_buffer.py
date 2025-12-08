@@ -1,6 +1,5 @@
 import pytest
 
-import torch
 import numpy as np
 
 from rl_buffer import ReplayBuffer, ReplayBatch, StatsTracker, ResetStrategy
@@ -13,7 +12,7 @@ def setup_buffer() -> tuple[ReplayBuffer, StatsTracker]:
     num_envs = 4
     obs_shape = (8,)
     action_shape = (2,)
-    device = torch.device("cpu")
+    device = "cpu"
     stats_tracker = StatsTracker(
         num_envs=num_envs,
         max_ep_info_buffer=50,
@@ -35,13 +34,13 @@ def setup_buffer() -> tuple[ReplayBuffer, StatsTracker]:
 def generate_sample_data(num_envs: int, obs_shape: tuple, action_shape: tuple):
     """Generates a dictionary of sample data for a single step."""
     return {
-        "obs": torch.randn(num_envs, *obs_shape, dtype=torch.float32),
-        "action": torch.randn(num_envs, *action_shape, dtype=torch.float32),
-        "reward": torch.randn(num_envs, dtype=torch.float32),
-        "done": torch.randint(0, 2, (num_envs,), dtype=torch.float32),
-        "truncated": torch.randint(0, 2, (num_envs,), dtype=torch.float32),
-        "next_obs": torch.randn(num_envs, *obs_shape, dtype=torch.float32),
-        "infos": {"custom_metric": torch.randn(num_envs, dtype=torch.float32)},
+        "obs": np.random.randn(num_envs, *obs_shape).astype(np.float32),
+        "action": np.random.randn(num_envs, *action_shape).astype(np.float32),
+        "reward": np.random.randn(num_envs).astype(np.float32),
+        "done": np.random.randint(0, 2, (num_envs,), dtype=bool),
+        "truncated": np.random.randint(0, 2, (num_envs,), dtype=bool),
+        "next_obs": np.random.randn(num_envs, *obs_shape).astype(np.float32),
+        "infos": {"custom_metric": np.random.randn(num_envs).astype(np.float32)},
     }
 
 
@@ -52,7 +51,7 @@ def test_initialization(setup_buffer: tuple[ReplayBuffer, StatsTracker]) -> None
     assert buffer.num_envs == 4
     assert buffer.obs_shape == (8,)
     assert buffer.action_shape == (2,)
-    assert buffer.device == torch.device("cpu")
+    assert buffer.device == "cpu"
     assert buffer.current_size == 0
     assert buffer.total_capacity == 100 * 4
     assert not buffer.full
@@ -100,7 +99,7 @@ def test_buffer_overflow(setup_buffer: tuple[ReplayBuffer, StatsTracker]) -> Non
     assert buffer.full
 
     # Add one more step to trigger overflow
-    new_obs = torch.randn(buffer.num_envs, *buffer.obs_shape, dtype=torch.float32)
+    new_obs = np.random.randn(buffer.num_envs, *buffer.obs_shape).astype(np.float32)
     sample_data["obs"] = new_obs
     with pytest.raises(RuntimeError):
         buffer.add(**sample_data, done_reasons=[])
@@ -124,7 +123,7 @@ def test_buffer_overflow_recurrent(
     assert buffer.full
 
     # Add one more step to trigger overflow and reset position
-    new_obs = torch.randn(buffer.num_envs, *buffer.obs_shape, dtype=torch.float32)
+    new_obs = np.random.randn(buffer.num_envs, *buffer.obs_shape).astype(np.float32)
     sample_data["obs"] = new_obs
     buffer.add(**sample_data, done_reasons=[])
 
@@ -156,7 +155,7 @@ def test_get_batch(setup_buffer: tuple[ReplayBuffer, StatsTracker]) -> None:
 
     # Check device and dtype
     assert batch.observations.device == buffer.device
-    assert batch.observations.dtype == torch.float32
+    assert batch.observations.dtype == np.float32
 
 
 def test_reset_buffer(setup_buffer: tuple[ReplayBuffer, StatsTracker]) -> None:
@@ -237,7 +236,7 @@ def test_multidimensional_observations() -> None:
         num_envs=2,
         obs_shape=(3, 64, 64),
         action_shape=(4,),
-        device=torch.device("cpu"),
+        device="cpu",
         stats_tracker=StatsTracker(num_envs=2, max_ep_info_buffer=100),
     )
 
@@ -283,12 +282,12 @@ def test_replay_batch_creation() -> None:
     action_shape = (2,)
 
     batch = ReplayBatch(
-        observations=torch.randn(batch_size, *obs_shape),
-        actions=torch.randn(batch_size, *action_shape),
-        rewards=torch.randn(batch_size),
-        next_observations=torch.randn(batch_size, *obs_shape),
-        dones=torch.randint(0, 2, (batch_size,)).float(),
-        truncateds=torch.randint(0, 2, (batch_size,)).float(),
+        observations=np.random.randn(batch_size, *obs_shape).astype(np.float32),
+        actions=np.random.randn(batch_size, *action_shape).astype(np.float32),
+        rewards=np.random.randn(batch_size).astype(np.float32),
+        next_observations=np.random.randn(batch_size, *obs_shape).astype(np.float32),
+        dones=np.random.randint(0, 2, (batch_size,)).astype(np.float32),
+        truncateds=np.random.randint(0, 2, (batch_size,)).astype(np.float32),
     )
 
     assert batch.observations.shape == (batch_size, *obs_shape)

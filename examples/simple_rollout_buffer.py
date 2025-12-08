@@ -1,4 +1,4 @@
-import torch
+import numpy as np
 from rl_buffer import RolloutBuffer, StatsTracker
 
 
@@ -13,7 +13,7 @@ def run_rollout_buffer_example():
     N_EPOCHS = 4
     OBS_SHAPE = (16,)
     ACTION_SHAPE = (1,)  # e.g., for discrete actions
-    DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    DEVICE = "cpu"
 
     # 2. Initialize StatsTracker and RolloutBuffer
     stats_tracker = StatsTracker(num_envs=NUM_ENVS, category="OnPolicy")
@@ -33,12 +33,14 @@ def run_rollout_buffer_example():
     # 3. Simulate the data collection phase (one full rollout)
     for _ in range(BUFFER_SIZE):
         # Generate dummy data from a "policy"
-        obs = torch.randn(NUM_ENVS, *OBS_SHAPE)
-        action = torch.randint(0, 10, (NUM_ENVS, *ACTION_SHAPE))  # discrete actions
-        reward = torch.rand(NUM_ENVS)
-        done = torch.zeros(NUM_ENVS, dtype=torch.bool)
-        value = torch.randn(NUM_ENVS)  # from critic
-        log_prob = -torch.rand(NUM_ENVS)  # from actor
+        obs = np.random.randn(NUM_ENVS, *OBS_SHAPE).astype(np.float32)
+        action = np.random.randint(0, 10, (NUM_ENVS, *ACTION_SHAPE)).astype(
+            np.float32
+        )  # discrete actions
+        reward = np.random.rand(NUM_ENVS).astype(np.float32)
+        done = np.zeros(NUM_ENVS, dtype=bool)
+        value = np.random.randn(NUM_ENVS).astype(np.float32)  # from critic
+        log_prob = -np.random.rand(NUM_ENVS).astype(np.float32)  # from actor
 
         # Add data to the buffer
         rollout_buffer.add(obs, action, reward, done, value, log_prob)
@@ -47,9 +49,8 @@ def run_rollout_buffer_example():
 
     # 4. Compute advantages and returns after the rollout
     # In a real loop, you'd get the value estimate for the last observation
-    with torch.no_grad():
-        last_values = torch.randn(NUM_ENVS)  # critic(last_obs)
-        last_dones = torch.zeros(NUM_ENVS, dtype=torch.bool)
+    last_values = np.random.randn(NUM_ENVS).astype(np.float32)  # critic(last_obs)
+    last_dones = np.zeros(NUM_ENVS, dtype=bool)
 
     rollout_buffer.compute_returns_and_advantages(last_values, last_dones)
     print("GAE and returns have been computed.")
@@ -72,7 +73,7 @@ def run_rollout_buffer_example():
 
     # 6. Get and print the collected statistics
     print("\n--- Episode Statistics ---")
-    stats = stats_tracker.get_statistics()
+    stats, _ = stats_tracker.get_statistics()
     if not stats:
         print("No complete episodes during this short rollout.")
     else:

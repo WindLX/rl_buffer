@@ -1,13 +1,14 @@
 from typing import Generator, Mapping, Any
 from dataclasses import dataclass
 
-import torch
+import numpy as np
+from numpy.typing import DTypeLike
 
 from .base_buffer import BaseBuffer, ResetStrategy
 from .stats_tracker import StatsTracker
 
 
-def explained_variance(y_pred: torch.Tensor, y_true: torch.Tensor) -> float:
+def explained_variance(y_pred: np.ndarray, y_true: np.ndarray) -> float:
     """
     Computes fraction of variance that ypred explains about y.
     Returns 1 - Var[y-ypred] / Var[y]
@@ -22,12 +23,8 @@ def explained_variance(y_pred: torch.Tensor, y_true: torch.Tensor) -> float:
     :return: explained variance of ypred and y
     """
     assert y_true.ndim == 1 and y_pred.ndim == 1
-    var_y = torch.var(y_true, unbiased=False)
-    return (
-        float("nan")
-        if var_y == 0
-        else float(1 - torch.var(y_true - y_pred, unbiased=False) / var_y)
-    )
+    var_y = np.var(y_true)
+    return float("nan") if var_y == 0 else float(1 - np.var(y_true - y_pred) / var_y)
 
 
 @dataclass
@@ -36,26 +33,25 @@ class RolloutBatch:
     Data batch for training a policy.
 
     Attributes:
-        obss (torch.Tensor): Observations, shape (batch_size, *obs_shape).
-        actions (torch.Tensor): Actions taken, shape (batch_size, *action_shape).
-        returns (torch.Tensor): Returns (advantages + values), shape (batch_size,).
-        advantages (torch.Tensor): Advantages, shape (batch_size,).
-        values (torch.Tensor): Value function estimates, shape (batch_size,).
-        log_probs (torch.Tensor): Log probabilities of actions, shape (batch_size,).
+        obss (np.ndarray): Observations, shape (batch_size, *obs_shape).
+        actions (np.ndarray): Actions taken, shape (batch_size, *action_shape).
+        returns (np.ndarray): Returns (advantages + values), shape (batch_size,).
+        advantages (np.ndarray): Advantages, shape (batch_size,).
+        values (np.ndarray): Value function estimates, shape (batch_size,).
+        log_probs (np.ndarray): Log probabilities of actions, shape (batch_size,).
     """
 
-    observations: torch.Tensor
-    actions: torch.Tensor
-    returns: torch.Tensor
-    advantages: torch.Tensor
-    values: torch.Tensor
-    log_probs: torch.Tensor
+    observations: np.ndarray
+    actions: np.ndarray
+    returns: np.ndarray
+    advantages: np.ndarray
+    values: np.ndarray
+    log_probs: np.ndarray
 
 
 class RolloutBuffer(BaseBuffer):
     """
     Generalized Advantage Estimation (GAE) rollout buffer for RL with parallel environments.
-    All operations are performed on GPU for maximum performance.
 
     Attributes:
         obs_shape (tuple): Shape of the observation space.
@@ -64,14 +60,14 @@ class RolloutBuffer(BaseBuffer):
         gamma (float): Discount factor for future rewards.
         gae_lambda (float): Lambda parameter for Generalized Advantage Estimation (GAE).
 
-        _observations (torch.Tensor): Tensor to store observations.
-        _actions (torch.Tensor): Tensor to store actions.
-        _rewards (torch.Tensor): Tensor to store rewards.
-        _dones (torch.Tensor): Tensor to store done flags for each transition.
-        _values (torch.Tensor): Tensor to store value estimates.
-        _log_probs (torch.Tensor): Tensor to store log probabilities of actions.
-        _advantages (torch.Tensor): Tensor to store computed advantages.
-        _returns (torch.Tensor): Tensor to store computed returns.
+        _observations (np.ndarray): Tensor to store observations.
+        _actions (np.ndarray): Tensor to store actions.
+        _rewards (np.ndarray): Tensor to store rewards.
+        _dones (np.ndarray): Tensor to store done flags for each transition.
+        _values (np.ndarray): Tensor to store value estimates.
+        _log_probs (np.ndarray): Tensor to store log probabilities of actions.
+        _advantages (np.ndarray): Tensor to store computed advantages.
+        _returns (np.ndarray): Tensor to store computed returns.
     """
 
     def __init__(
@@ -81,12 +77,11 @@ class RolloutBuffer(BaseBuffer):
         obs_shape: tuple[int, ...],
         action_shape: tuple[int, ...],
         stats_tracker: StatsTracker,
-        obs_dtype: torch.dtype = torch.float32,
-        action_dtype: torch.dtype = torch.float32,
+        obs_dtype: DTypeLike = np.float32,
+        action_dtype: DTypeLike = np.float32,
         gamma: float = 0.99,
         gae_lambda: float = 0.95,
-        device: torch.device = torch.device("cpu"),
-        store_device: torch.device | None = None,
+        device: str = "cpu",
         reset_strategy: ResetStrategy = ResetStrategy.ERROR,
     ) -> None:
         # -- Base-Inheritance ---
@@ -95,7 +90,6 @@ class RolloutBuffer(BaseBuffer):
             num_envs=num_envs,
             stats_tracker=stats_tracker,
             device=device,
-            store_device=store_device,
             reset_strategy=reset_strategy,
         )
 
@@ -107,55 +101,42 @@ class RolloutBuffer(BaseBuffer):
         self.gae_lambda = gae_lambda
 
         # --- Buffer States ---
-        self._observations = torch.zeros(
-            (buffer_size, num_envs, *obs_shape), dtype=obs_dtype, device=store_device
+        self._observations = np.zeros(
+            (buffer_size, num_envs, *obs_shape), dtype=obs_dtype
         )
-        self._actions = torch.zeros(
-            (buffer_size, num_envs, *action_shape),
-            dtype=action_dtype,
-            device=store_device,
+        self._actions = np.zeros(
+            (buffer_size, num_envs, *action_shape), dtype=action_dtype
         )
-        self._rewards = torch.zeros(
-            (buffer_size, num_envs), dtype=torch.float32, device=store_device
-        )
-        self._dones = torch.zeros(
-            (buffer_size, num_envs), dtype=torch.bool, device=store_device
-        )
-        self._values = torch.zeros(
-            (buffer_size, num_envs), dtype=torch.float32, device=store_device
-        )
-        self._log_probs = torch.zeros(
-            (buffer_size, num_envs), dtype=torch.float32, device=store_device
-        )
+        self._rewards = np.zeros((buffer_size, num_envs), dtype=np.float32)
+        self._dones = np.zeros((buffer_size, num_envs), dtype=bool)
+        self._values = np.zeros((buffer_size, num_envs), dtype=np.float32)
+        self._log_probs = np.zeros((buffer_size, num_envs), dtype=np.float32)
 
-        self._advantages = torch.zeros(
-            (buffer_size, num_envs), dtype=torch.float32, device=store_device
-        )
-        self._returns = torch.zeros(
-            (buffer_size, num_envs), dtype=torch.float32, device=store_device
-        )
+        self._advantages = np.zeros((buffer_size, num_envs), dtype=np.float32)
+        self._returns = np.zeros((buffer_size, num_envs), dtype=np.float32)
 
-    @torch.no_grad()
     def add(
         self,
-        obs: torch.Tensor,
-        action: torch.Tensor,
-        reward: torch.Tensor,
-        done: torch.Tensor,
-        value: torch.Tensor,
-        log_prob: torch.Tensor,
+        obs: np.ndarray,
+        action: np.ndarray,
+        reward: np.ndarray,
+        done: np.ndarray,
+        value: np.ndarray,
+        log_prob: np.ndarray,
+        infos: Mapping[str, Any] = {},
+        done_reasons: list[str | None] = [],
     ) -> None:
         """
         Add a transition to the buffer.
         Also updates episode-wise statistics.
 
         Args:
-            obs: Observation at time t (torch.Tensor).
-            action: Action taken at time t (torch.Tensor).
-            reward: Reward received at time t (torch.Tensor).
-            done: Done flag at time t (torch.Tensor).
-            value: Value function estimate at time t (torch.Tensor).
-            log_prob: Log probability of the action at time t (torch.Tensor).
+            obs: Observation at time t (np.ndarray).
+            action: Action taken at time t (np.ndarray).
+            reward: Reward received at time t (np.ndarray).
+            done: Done flag at time t (np.ndarray).
+            value: Value function estimate at time t (np.ndarray).
+            log_prob: Log probability of the action at time t (np.ndarray).
             done_reason: Optional list of done reasons.
             infos: Additional metrics to track per episode.
 
@@ -163,14 +144,6 @@ class RolloutBuffer(BaseBuffer):
             RuntimeError: If the buffer is full and cannot accept more transitions.
         """
         with self.add_context() as pos:
-            # Ensure all inputs are on the correct device
-            obs = obs.to(self.store_device)
-            action = action.to(self.store_device)
-            reward = reward.to(self.store_device)
-            done = done.to(self.store_device)
-            value = value.to(self.store_device)
-            log_prob = log_prob.to(self.store_device)
-
             self._observations[pos] = obs
             self._actions[pos] = action
             self._rewards[pos] = reward
@@ -178,7 +151,8 @@ class RolloutBuffer(BaseBuffer):
             self._values[pos] = value
             self._log_probs[pos] = log_prob
 
-    @torch.no_grad()
+            self._stats_tracker.update(done, reward, infos, done_reasons)
+
     def get(
         self, batch_size: int, shuffle: bool = True
     ) -> Generator[RolloutBatch, None, None]:
@@ -193,9 +167,9 @@ class RolloutBuffer(BaseBuffer):
             Generator of RolloutBatch mini-batches.
         """
         total_steps = self._buffer_size * self.num_envs
-        indices = torch.arange(total_steps, device=self.device)
+        indices = np.arange(total_steps)
         if shuffle:
-            indices = indices[torch.randperm(total_steps, device=self.device)]
+            indices = np.random.permutation(total_steps)
 
         # Flatten the tensors for easy batching
         obss = self._observations.reshape(total_steps, *self._observations.shape[2:])
@@ -218,7 +192,7 @@ class RolloutBuffer(BaseBuffer):
             )
 
     def compute_returns_and_advantages(
-        self, last_values: torch.Tensor, last_dones: torch.Tensor
+        self, last_values: np.ndarray, last_dones: np.ndarray
     ) -> None:
         """
         Compute GAE advantages and returns in a vectorized manner.
@@ -228,26 +202,26 @@ class RolloutBuffer(BaseBuffer):
         from the last transition.
 
         Args:
-            last_values (torch.Tensor): Value estimates for the final state of each env,
+            last_values (np.ndarray): Value estimates for the final state of each env,
                                         used for bootstrapping. Shape (num_envs,).
-            last_dones (torch.Tensor): Done flags for the final state of each env.
+            last_dones (np.ndarray): Done flags for the final state of each env.
                                     Shape (num_envs,).
         """
-        last_values = last_values.to(self.device).flatten()
-        last_dones = last_dones.to(self.device).flatten()
+        last_values = last_values.flatten()
+        last_dones = last_dones.flatten()
 
         # The GAE calculation requires the value of the state *after* the last action.
         # If the episode terminated at the last step, the bootstrapped value should be 0.
-        last_gae_lambda = torch.zeros(self.num_envs, device=self.device)
+        last_gae_lambda = np.zeros(self.num_envs, dtype=np.float32)
 
         # Iterate backwards through the buffer's timesteps
         for step in reversed(range(self._buffer_size)):
             # Determine the value and done flag for the *next* state (t+1)
             if step == self._buffer_size - 1:
-                next_non_terminal = 1.0 - last_dones.float()
+                next_non_terminal = 1.0 - last_dones.astype(np.float32)
                 next_values = last_values
             else:
-                next_non_terminal = 1.0 - self._dones[step + 1].float()
+                next_non_terminal = 1.0 - self._dones[step + 1].astype(np.float32)
                 next_values = self._values[step + 1]
 
             # Calculate the TD error (delta) for the current step t
@@ -275,8 +249,8 @@ class RolloutBuffer(BaseBuffer):
         This is useful for stabilizing training.
         """
         advantages_slice = self._advantages[: self._pos]
-        mean_adv = torch.mean(advantages_slice)
-        std_adv = torch.std(advantages_slice, unbiased=False) + 1e-6
+        mean_adv = np.mean(advantages_slice)
+        std_adv = np.std(advantages_slice) + 1e-6
         self._advantages[: self._pos] = (advantages_slice - mean_adv) / std_adv
 
     def normalize_returns(self) -> None:
@@ -284,8 +258,8 @@ class RolloutBuffer(BaseBuffer):
         Normalize returns to have zero mean and unit variance.
         """
         returns_slice = self._returns[: self._pos]
-        mean_return = torch.mean(returns_slice)
-        std_return = torch.std(returns_slice, unbiased=False) + 1e-6
+        mean_return = np.mean(returns_slice)
+        std_return = np.std(returns_slice) + 1e-6
         self._returns[: self._pos] = (returns_slice - mean_return) / std_return
 
     @property
@@ -305,7 +279,7 @@ class RolloutBuffer(BaseBuffer):
         Returns:
             float: Mean of the advantages.
         """
-        return float(torch.mean(self._advantages[: self._pos]))
+        return float(np.mean(self._advantages[: self._pos]))
 
     @property
     def advantages_std(self) -> float:
@@ -316,9 +290,9 @@ class RolloutBuffer(BaseBuffer):
             float: Standard deviation of the advantages.
         """
         advantages_slice = self._advantages[: self._pos]
-        if advantages_slice.numel() <= 1:
+        if advantages_slice.size <= 1:
             return 0.0
-        return float(torch.std(advantages_slice, unbiased=True))
+        return float(np.std(advantages_slice))
 
     @property
     def returns_mean(self) -> float:
@@ -328,7 +302,7 @@ class RolloutBuffer(BaseBuffer):
         Returns:
             float: Mean of the returns.
         """
-        return float(torch.mean(self._returns[: self._pos]))
+        return float(np.mean(self._returns[: self._pos]))
 
     @property
     def returns_std(self) -> float:
@@ -339,6 +313,6 @@ class RolloutBuffer(BaseBuffer):
             float: Standard deviation of the returns.
         """
         returns_slice = self._returns[: self._pos]
-        if returns_slice.numel() <= 1:
+        if returns_slice.size <= 1:
             return 0.0
-        return float(torch.std(returns_slice, unbiased=True))
+        return float(np.std(returns_slice))
