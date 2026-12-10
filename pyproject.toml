@@ -3,7 +3,7 @@ name = "rl-buffer"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
-authors = [{ name = "windlx", email = "1418043337@qq.com" }]
+authors = [{ name = "windlx" }]
 requires-python = ">=3.12"
 license = { text = "MIT" }
 dependencies = ["numpy>=2.2.6"]
